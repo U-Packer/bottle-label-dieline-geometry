@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bottle-label-dieline-geometry"
+version = "1.0.0"
+description = "Zero-dependency pure-geometry toolkit and 1:1 printable millimeter SVG die-line generator for wrap-around & front/back bottle labels, BPH/BPM kinematics, and roll length estimation."
+readme = "../README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [
+  { name = "U-Packer Engineering", email = "autumn@u-packer.com" }
+]
+keywords = [
+  "packaging",
+  "labeling-machine",
+  "dieline",
+  "svg",
+  "bottle-label",
+  "bph-calculator",
+  "packaging-engineering"
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://www.u-packer.com/tools/"
+Repository = "https://github.com/U-Packer/bottle-label-dieline-geometry"
+
+[project.scripts]
+bottle-dieline = "bottle_label_geometry.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["bottle_label_geometry*"]
