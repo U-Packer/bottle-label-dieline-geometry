@@ -30,15 +30,31 @@ def generate_wrap_around_svg(
     )
     doc_title = title or f"Wrap-Around Label Die-Line — Bottle OD {_fmt(g.bottle_diameter_mm)} mm"
 
-    margin_left, margin_right, margin_top, margin_bottom = 18.0, 24.0, 26.0, 28.0
-    canvas_w = g.bleed_width_mm + margin_left + margin_right
-    canvas_h = g.bleed_height_mm + margin_top + margin_bottom
+    short_label = g.label_height_mm < 26
+    margin_left, margin_right, margin_top = 18.0, (40.0 if short_label else 24.0), 26.0
+    # Reserve paper for annotations, never scale the cut contour or the ruler.
+    external_notes = g.circumference_mm - 2 * g.safe_margin_mm < 95 or g.safe_height_mm < 13
+    note_space = 12 if external_notes else 0
+    margin_bottom = 28.0 + note_space
 
     bleed_x, bleed_y = margin_left, margin_top
     trim_x, trim_y = bleed_x + g.bleed_mm, bleed_y + g.bleed_mm
     safe_x, safe_y = trim_x + g.safe_margin_mm, trim_y + g.safe_margin_mm
     overlap_x = trim_x + g.circumference_mm
-    ruler_x, ruler_y = trim_x, bleed_y + g.bleed_height_mm + 13.0
+    bleed_bottom = bleed_y + g.bleed_height_mm
+    ruler_x, ruler_y = trim_x, bleed_bottom + 13.0 + note_space
+    # Keep 170 mm for ruler and legend, or 195 mm with the credit on the same row.
+    canvas_w = max(190.0, ruler_x + 170, g.bleed_width_mm + margin_left + margin_right)
+    canvas_h = bleed_bottom + margin_bottom
+    stack_credit = canvas_w - ruler_x < 195
+    note_x = trim_x if external_notes else trim_x + g.circumference_mm / 2.0
+    note_y = bleed_bottom + 6 if external_notes else trim_y + g.label_height_mm / 2.0 - 1.5
+    note_anchor = "start" if external_notes else "middle"
+    height_x = _fmt(bleed_x + g.bleed_width_mm + 9)
+    height_y = _fmt(trim_y + g.label_height_mm / 2.0)
+    height_attrs = 'text-anchor="start"' if short_label else f'''text-anchor="middle"
+          transform="rotate(90 {height_x} {height_y})"'''
+    length_formula = "" if g.cut_length_mm < 60 else f" (π×{_fmt(g.bottle_diameter_mm)} + {_fmt(g.overlap_mm)})"
 
     overlap_block = ""
     if g.overlap_mm > 0:
@@ -47,11 +63,14 @@ def generate_wrap_around_svg(
         overlap_block = f"""  <g id="overlap-seam-zone">
     <rect x="{_fmt(overlap_x)}" y="{_fmt(trim_y)}" width="{_fmt(g.overlap_mm)}" height="{_fmt(g.label_height_mm)}"
           fill="url(#overlapHatch)" stroke="#d97706" stroke-width="0.35" stroke-dasharray="1.5 1" />
-    <text x="{cx}" y="{cy}"
+"""
+        if g.overlap_mm >= 4 and g.label_height_mm >= 30:
+            overlap_block += f"""    <text x="{cx}" y="{cy}"
           font-family="ui-sans-serif, Arial, sans-serif" font-size="2.6" font-weight="600" fill="#92400e"
           text-anchor="middle" dominant-baseline="middle"
           transform="rotate(-90 {cx} {cy})">OVERLAP {_fmt(g.overlap_mm)} mm</text>
-  </g>"""
+"""
+        overlap_block += "  </g>"
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
@@ -88,23 +107,22 @@ def generate_wrap_around_svg(
   <g id="safe-artwork-zone">
     <rect x="{_fmt(safe_x)}" y="{_fmt(safe_y)}" width="{_fmt(g.safe_width_mm)}" height="{_fmt(g.safe_height_mm)}"
           fill="none" stroke="#16a34a" stroke-width="0.35" stroke-dasharray="2 1.5" />
-    <text x="{_fmt(trim_x + g.circumference_mm / 2.0)}" y="{_fmt(trim_y + g.label_height_mm / 2.0 - 1.5)}"
-          font-family="ui-sans-serif, Arial, sans-serif" font-size="3.4" font-weight="600" fill="#374151" text-anchor="middle">PRIMARY PRINT / ARTWORK ZONE</text>
-    <text x="{_fmt(trim_x + g.circumference_mm / 2.0)}" y="{_fmt(trim_y + g.label_height_mm / 2.0 + 3.2)}"
-          font-family="ui-sans-serif, Arial, sans-serif" font-size="2.7" fill="#6b7280" text-anchor="middle">Visible Wrap ≈ {_fmt(g.visible_panel_width_mm)} mm | Keep text inside green safe box</text>
+    <text x="{_fmt(note_x)}" y="{_fmt(note_y)}"
+          font-family="ui-sans-serif, Arial, sans-serif" font-size="3.4" font-weight="600" fill="#374151" text-anchor="{note_anchor}">PRIMARY PRINT / ARTWORK ZONE</text>
+    <text x="{_fmt(note_x)}" y="{_fmt(note_y + 4.7)}"
+          font-family="ui-sans-serif, Arial, sans-serif" font-size="2.7" fill="#6b7280" text-anchor="{note_anchor}">Visible Wrap ≈ {_fmt(g.visible_panel_width_mm)} mm | Keep text inside green safe box</text>
   </g>
 
   <g id="dimension-annotations" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="2.9" fill="#111827" stroke="#374151" stroke-width="0.3">
     <line x1="{_fmt(trim_x)}" y1="{_fmt(bleed_y - 4)}" x2="{_fmt(trim_x + g.cut_length_mm)}" y2="{_fmt(bleed_y - 4)}" />
     <line x1="{_fmt(trim_x)}" y1="{_fmt(bleed_y - 6)}" x2="{_fmt(trim_x)}" y2="{_fmt(bleed_y - 2)}" />
     <line x1="{_fmt(trim_x + g.cut_length_mm)}" y1="{_fmt(bleed_y - 6)}" x2="{_fmt(trim_x + g.cut_length_mm)}" y2="{_fmt(bleed_y - 2)}" />
-    <text x="{_fmt(trim_x + g.cut_length_mm / 2.0)}" y="{_fmt(bleed_y - 5.2)}" stroke="none" text-anchor="middle">L = {_fmt(g.cut_length_mm)} mm (π×{_fmt(g.bottle_diameter_mm)} + {_fmt(g.overlap_mm)})</text>
+    <text x="{_fmt(trim_x + g.cut_length_mm / 2.0)}" y="{_fmt(bleed_y - 5.2)}" stroke="none" text-anchor="middle">L = {_fmt(g.cut_length_mm)} mm{length_formula}</text>
 
     <line x1="{_fmt(bleed_x + g.bleed_width_mm + 5)}" y1="{_fmt(trim_y)}" x2="{_fmt(bleed_x + g.bleed_width_mm + 5)}" y2="{_fmt(trim_y + g.label_height_mm)}" />
     <line x1="{_fmt(bleed_x + g.bleed_width_mm + 3)}" y1="{_fmt(trim_y)}" x2="{_fmt(bleed_x + g.bleed_width_mm + 7)}" y2="{_fmt(trim_y)}" />
     <line x1="{_fmt(bleed_x + g.bleed_width_mm + 3)}" y1="{_fmt(trim_y + g.label_height_mm)}" x2="{_fmt(bleed_x + g.bleed_width_mm + 7)}" y2="{_fmt(trim_y + g.label_height_mm)}" />
-    <text x="{_fmt(bleed_x + g.bleed_width_mm + 9)}" y="{_fmt(trim_y + g.label_height_mm / 2.0)}" stroke="none" text-anchor="middle"
-          transform="rotate(90 {_fmt(bleed_x + g.bleed_width_mm + 9)} {_fmt(trim_y + g.label_height_mm / 2.0)})">H = {_fmt(g.label_height_mm)} mm</text>
+    <text x="{height_x}" y="{height_y}" stroke="none" {height_attrs}>H = {_fmt(g.label_height_mm)} mm</text>
   </g>
 
   <g id="calibration-ruler" font-family="ui-sans-serif, Arial, sans-serif" font-size="2.6" fill="#374151">
@@ -119,7 +137,7 @@ def generate_wrap_around_svg(
     <text x="{_fmt(ruler_x + 58)}" y="{_fmt(ruler_y + 1.2)}" fill="#dc2626">■ Red: Trim / Cut</text>
     <text x="{_fmt(ruler_x + 86)}" y="{_fmt(ruler_y + 1.2)}" fill="#0284c7">--- Blue: Bleed</text>
     <text x="{_fmt(ruler_x + 112)}" y="{_fmt(ruler_y + 1.2)}" fill="#16a34a">--- Green: Safe Zone</text>
-    <text x="{_fmt(ruler_x + 58)}" y="{_fmt(ruler_y + 6.2)}" fill="#6b7280">Open-source geometry by U-Packer · Full sizing &amp; speed tools: https://www.u-packer.com/tools/</text>
+    <text x="{_fmt(ruler_x if stack_credit else ruler_x + 58)}" y="{_fmt(ruler_y + (11.5 if stack_credit else 6.2))}" fill="#6b7280">Open-source geometry by U-Packer · Full sizing &amp; speed tools: https://www.u-packer.com/tools/</text>
   </g>
 </svg>
 """
