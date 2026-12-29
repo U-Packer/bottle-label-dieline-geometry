@@ -24,12 +24,13 @@ export function generateWrapAroundSvg(input) {
     `Wrap-Around Label Die-Line — Bottle OD ${fmt(g.bottleDiameterMm)} mm`;
 
   const marginLeft = 18;
-  const marginRight = 24;
+  const shortLabel = g.labelHeightMm < 26;
+  const marginRight = shortLabel ? 40 : 24;
   const marginTop = 26;
-  const marginBottom = 28;
-
-  const canvasW = g.bleedWidthMm + marginLeft + marginRight;
-  const canvasH = g.bleedHeightMm + marginTop + marginBottom;
+  // Reserve paper for annotations, never scale the cut contour or the ruler.
+  const externalNotes = g.circumferenceMm - 2 * g.safeMarginMm < 95 || g.safeHeightMm < 13;
+  const noteSpace = externalNotes ? 12 : 0;
+  const marginBottom = 28 + noteSpace;
 
   const bleedX = marginLeft;
   const bleedY = marginTop;
@@ -40,7 +41,18 @@ export function generateWrapAroundSvg(input) {
 
   const overlapX = trimX + g.circumferenceMm;
   const rulerX = trimX;
-  const rulerY = bleedY + g.bleedHeightMm + 13;
+  const bleedBottom = bleedY + g.bleedHeightMm;
+  const rulerY = bleedBottom + 13 + noteSpace;
+  // Keep 170 mm for ruler and legend, or 195 mm with the credit on the same row.
+  const canvasW = Math.max(190, rulerX + 170, g.bleedWidthMm + marginLeft + marginRight);
+  const canvasH = bleedBottom + marginBottom;
+  const stackCredit = canvasW - rulerX < 195;
+  const noteX = externalNotes ? trimX : trimX + g.circumferenceMm / 2;
+  const noteY = externalNotes ? bleedBottom + 6 : trimY + g.labelHeightMm / 2 - 1.5;
+  const noteAnchor = externalNotes ? 'start' : 'middle';
+  const heightX = fmt(bleedX + g.bleedWidthMm + 9);
+  const heightY = fmt(trimY + g.labelHeightMm / 2);
+  const lengthFormula = g.cutLengthMm < 60 ? '' : ` (π×${fmt(g.bottleDiameterMm)} + ${fmt(g.overlapMm)})`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg"
@@ -81,10 +93,10 @@ export function generateWrapAroundSvg(input) {
       ? `<g id="overlap-seam-zone">
     <rect x="${fmt(overlapX)}" y="${fmt(trimY)}" width="${fmt(g.overlapMm)}" height="${fmt(g.labelHeightMm)}"
           fill="url(#overlapHatch)" stroke="#d97706" stroke-width="0.35" stroke-dasharray="1.5 1" />
-    <text x="${fmt(overlapX + g.overlapMm / 2)}" y="${fmt(trimY + g.labelHeightMm / 2)}"
+    ${g.overlapMm >= 4 && g.labelHeightMm >= 30 ? `<text x="${fmt(overlapX + g.overlapMm / 2)}" y="${fmt(trimY + g.labelHeightMm / 2)}"
           font-family="ui-sans-serif, Arial, sans-serif" font-size="2.6" font-weight="600" fill="#92400e"
           text-anchor="middle" dominant-baseline="middle"
-          transform="rotate(-90 ${fmt(overlapX + g.overlapMm / 2)} ${fmt(trimY + g.labelHeightMm / 2)})">OVERLAP ${fmt(g.overlapMm)} mm</text>
+          transform="rotate(-90 ${fmt(overlapX + g.overlapMm / 2)} ${fmt(trimY + g.labelHeightMm / 2)})">OVERLAP ${fmt(g.overlapMm)} mm</text>` : ''}
   </g>`
       : ''
   }
@@ -93,10 +105,10 @@ export function generateWrapAroundSvg(input) {
   <g id="safe-artwork-zone">
     <rect x="${fmt(safeX)}" y="${fmt(safeY)}" width="${fmt(g.safeWidthMm)}" height="${fmt(g.safeHeightMm)}"
           fill="none" stroke="#16a34a" stroke-width="0.35" stroke-dasharray="2 1.5" />
-    <text x="${fmt(trimX + g.circumferenceMm / 2)}" y="${fmt(trimY + g.labelHeightMm / 2 - 1.5)}"
-          font-family="ui-sans-serif, Arial, sans-serif" font-size="3.4" font-weight="600" fill="#374151" text-anchor="middle">PRIMARY PRINT / ARTWORK ZONE</text>
-    <text x="${fmt(trimX + g.circumferenceMm / 2)}" y="${fmt(trimY + g.labelHeightMm / 2 + 3.2)}"
-          font-family="ui-sans-serif, Arial, sans-serif" font-size="2.7" fill="#6b7280" text-anchor="middle">Visible Wrap ≈ ${fmt(g.visiblePanelWidthMm)} mm | Keep text inside green safe box</text>
+    <text x="${fmt(noteX)}" y="${fmt(noteY)}"
+          font-family="ui-sans-serif, Arial, sans-serif" font-size="3.4" font-weight="600" fill="#374151" text-anchor="${noteAnchor}">PRIMARY PRINT / ARTWORK ZONE</text>
+    <text x="${fmt(noteX)}" y="${fmt(noteY + 4.7)}"
+          font-family="ui-sans-serif, Arial, sans-serif" font-size="2.7" fill="#6b7280" text-anchor="${noteAnchor}">Visible Wrap ≈ ${fmt(g.visiblePanelWidthMm)} mm | Keep text inside green safe box</text>
   </g>
 
   <!-- Dimension Callouts -->
@@ -105,14 +117,14 @@ export function generateWrapAroundSvg(input) {
     <line x1="${fmt(trimX)}" y1="${fmt(bleedY - 4)}" x2="${fmt(trimX + g.cutLengthMm)}" y2="${fmt(bleedY - 4)}" />
     <line x1="${fmt(trimX)}" y1="${fmt(bleedY - 6)}" x2="${fmt(trimX)}" y2="${fmt(bleedY - 2)}" />
     <line x1="${fmt(trimX + g.cutLengthMm)}" y1="${fmt(bleedY - 6)}" x2="${fmt(trimX + g.cutLengthMm)}" y2="${fmt(bleedY - 2)}" />
-    <text x="${fmt(trimX + g.cutLengthMm / 2)}" y="${fmt(bleedY - 5.2)}" stroke="none" text-anchor="middle">L = ${fmt(g.cutLengthMm)} mm (π×${fmt(g.bottleDiameterMm)} + ${fmt(g.overlapMm)})</text>
+    <text x="${fmt(trimX + g.cutLengthMm / 2)}" y="${fmt(bleedY - 5.2)}" stroke="none" text-anchor="middle">L = ${fmt(g.cutLengthMm)} mm${lengthFormula}</text>
 
     <!-- Right Height Dimension -->
     <line x1="${fmt(bleedX + g.bleedWidthMm + 5)}" y1="${fmt(trimY)}" x2="${fmt(bleedX + g.bleedWidthMm + 5)}" y2="${fmt(trimY + g.labelHeightMm)}" />
     <line x1="${fmt(bleedX + g.bleedWidthMm + 3)}" y1="${fmt(trimY)}" x2="${fmt(bleedX + g.bleedWidthMm + 7)}" y2="${fmt(trimY)}" />
     <line x1="${fmt(bleedX + g.bleedWidthMm + 3)}" y1="${fmt(trimY + g.labelHeightMm)}" x2="${fmt(bleedX + g.bleedWidthMm + 7)}" y2="${fmt(trimY + g.labelHeightMm)}" />
-    <text x="${fmt(bleedX + g.bleedWidthMm + 9)}" y="${fmt(trimY + g.labelHeightMm / 2)}" stroke="none" text-anchor="middle"
-          transform="rotate(90 ${fmt(bleedX + g.bleedWidthMm + 9)} ${fmt(trimY + g.labelHeightMm / 2)})">H = ${fmt(g.labelHeightMm)} mm</text>
+    <text x="${heightX}" y="${heightY}" stroke="none" ${shortLabel ? 'text-anchor="start"' : `text-anchor="middle"
+          transform="rotate(90 ${heightX} ${heightY})"`}>H = ${fmt(g.labelHeightMm)} mm</text>
   </g>
 
   <!-- 50 mm Physical Print Scale Calibration Ruler & Legend -->
@@ -130,7 +142,7 @@ export function generateWrapAroundSvg(input) {
     <text x="${fmt(rulerX + 58)}" y="${fmt(rulerY + 1.2)}" fill="#dc2626">■ Red: Trim / Cut</text>
     <text x="${fmt(rulerX + 86)}" y="${fmt(rulerY + 1.2)}" fill="#0284c7">--- Blue: Bleed</text>
     <text x="${fmt(rulerX + 112)}" y="${fmt(rulerY + 1.2)}" fill="#16a34a">--- Green: Safe Zone</text>
-    <text x="${fmt(rulerX + 58)}" y="${fmt(rulerY + 6.2)}" fill="#6b7280">Open-source geometry by U-Packer · Full sizing &amp; speed tools: https://www.u-packer.com/tools/</text>
+    <text x="${fmt(stackCredit ? rulerX : rulerX + 58)}" y="${fmt(rulerY + (stackCredit ? 11.5 : 6.2))}" fill="#6b7280">Open-source geometry by U-Packer · Full sizing &amp; speed tools: https://www.u-packer.com/tools/</text>
   </g>
 </svg>
 `;
